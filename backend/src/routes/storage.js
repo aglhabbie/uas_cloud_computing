@@ -1,30 +1,16 @@
 const { Router } = require("express");
 const { randomUUID } = require("node:crypto");
-const fs = require("node:fs/promises");
 const path = require("node:path");
 const multer = require("multer");
 const { z } = require("zod");
 const { pool } = require("../db");
 const { ALLOWED_TYPES } = require("../constants");
+const { openStoredFile, removeStoredFile, saveUploadedFile } = require("../file-storage");
 
 const router = Router();
-const uploadDirectory = path.resolve(process.env.UPLOAD_DIR || path.join(__dirname, "..", "..", "uploads"));
 const maxFileSize = Number(process.env.MAX_FILE_SIZE_MB || 20) * 1024 * 1024;
 const upload = multer({
-  storage: multer.diskStorage({
-    destination: async (req, file, callback) => {
-      try {
-        await fs.mkdir(uploadDirectory, { recursive: true });
-        callback(null, uploadDirectory);
-      } catch (error) {
-        callback(error);
-      }
-    },
-    filename: (req, file, callback) => {
-      const extension = path.extname(file.originalname).toLowerCase();
-      callback(null, `${randomUUID()}${extension}`);
-    },
-  }),
+  storage: multer.memoryStorage(),
   limits: { fileSize: maxFileSize, files: 1 },
   fileFilter: (req, file, callback) => {
     const extension = path.extname(file.originalname).toLowerCase();
@@ -43,14 +29,6 @@ function receiveSingleFile(req, res, next) {
     if (error) return next(error);
     return next();
   });
-}
-
-async function removeStoredFile(storedName) {
-  try {
-    await fs.unlink(path.join(uploadDirectory, storedName));
-  } catch (error) {
-    if (error.code !== "ENOENT") throw error;
-  }
 }
 
 function cleanName(value) {
@@ -332,36 +310,29 @@ router.delete("/buckets/:bucketId/folders/:folderId", async (req, res, next) => 
 
 router.post("/buckets/:bucketId/files", receiveSingleFile, async (req, res, next) => {
   if (!req.file) return res.status(400).json({ message: "Pilih file yang akan diunggah." });
+  let storedName;
   try {
     const [[bucket]] = await pool.execute(
       "SELECT id FROM buckets WHERE id = ? AND user_id = ?",
       [req.params.bucketId, req.user.id],
     );
-    if (!bucket) {
-      await fs.unlink(req.file.path);
-      return res.status(404).json({ message: "Bucket tidak ditemukan." });
-    }
+    if (!bucket) return res.status(404).json({ message: "Bucket tidak ditemukan." });
     const folderId = req.body.folderId;
-    if (!folderId) {
-      await removeStoredFile(req.file.filename);
-      return res.status(400).json({ message: "Pilih folder tujuan sebelum mengunggah file." });
-    }
+    if (!folderId) return res.status(400).json({ message: "Pilih folder tujuan sebelum mengunggah file." });
     const [[folder]] = await pool.execute(
       "SELECT id FROM folders WHERE id = ? AND bucket_id = ?",
       [folderId, bucket.id],
     );
-    if (!folder) {
-      await removeStoredFile(req.file.filename);
-      return res.status(400).json({ message: "Folder tujuan tidak valid." });
-    }
+    if (!folder) return res.status(400).json({ message: "Folder tujuan tidak valid." });
 
+    storedName = await saveUploadedFile(req.file);
     const file = {
       id: randomUUID(),
       bucketId: bucket.id,
       folderId,
       userId: req.user.id,
       originalName: path.basename(req.file.originalname),
-      storedName: req.file.filename,
+      storedName,
       mimeType: req.file.mimetype,
       size: req.file.size,
     };
@@ -382,9 +353,9 @@ router.post("/buckets/:bucketId/files", receiveSingleFile, async (req, res, next
       },
     });
   } catch (error) {
-    if (req.file) {
+    if (storedName) {
       try {
-        await removeStoredFile(req.file.filename);
+        await removeStoredFile(storedName);
       } catch (cleanupError) {
         console.error("Gagal membersihkan file unggahan yang batal:", cleanupError);
       }
@@ -421,6 +392,7 @@ router.patch("/files/:fileId", async (req, res, next) => {
 router.put("/files/:fileId", receiveSingleFile, async (req, res, next) => {
   if (!req.file) return res.status(400).json({ message: "Pilih file pengganti." });
   let existing;
+  let newStoredName;
   const originalName = path.basename(req.file.originalname);
   try {
     const [rows] = await pool.execute(
@@ -430,25 +402,24 @@ router.put("/files/:fileId", receiveSingleFile, async (req, res, next) => {
       [req.params.fileId, req.user.id],
     );
     existing = rows[0];
-    if (!existing) {
-      await removeStoredFile(req.file.filename);
-      return res.status(404).json({ message: "File tidak ditemukan." });
-    }
+    if (!existing) return res.status(404).json({ message: "File tidak ditemukan." });
     if (req.file.mimetype !== existing.mime_type) {
-      await removeStoredFile(req.file.filename);
       return res.status(400).json({ message: "Format file pengganti harus sama dengan file sebelumnya." });
     }
 
+    newStoredName = await saveUploadedFile(req.file);
     await pool.execute(
       `UPDATE files SET stored_name = ?, mime_type = ?, size_bytes = ?,
         created_at = CURRENT_TIMESTAMP WHERE id = ?`,
-      [req.file.filename, req.file.mimetype, req.file.size, existing.id],
+      [newStoredName, req.file.mimetype, req.file.size, existing.id],
     );
   } catch (error) {
-    try {
-      await removeStoredFile(req.file.filename);
-    } catch (cleanupError) {
-      console.error("Gagal membersihkan file pengganti yang batal:", cleanupError);
+    if (newStoredName) {
+      try {
+        await removeStoredFile(newStoredName);
+      } catch (cleanupError) {
+        console.error("Gagal membersihkan file pengganti yang batal:", cleanupError);
+      }
     }
     return next(error);
   }
@@ -538,9 +509,17 @@ router.get("/files/:fileId/download", async (req, res, next) => {
       [req.params.fileId, req.user.id],
     );
     if (!file) return res.status(404).json({ message: "File tidak ditemukan." });
-    return res.download(path.join(uploadDirectory, file.stored_name), file.original_name, (error) => {
-      if (error && !res.headersSent) next(error);
+    const storedFile = await openStoredFile(file.stored_name);
+    if (!storedFile) return res.status(404).json({ message: "File tidak ditemukan di penyimpanan." });
+    res.attachment(file.original_name);
+    res.type(storedFile.contentType || file.mime_type);
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    if (storedFile.size !== null) res.setHeader("Content-Length", storedFile.size);
+    storedFile.stream.on("error", (error) => {
+      if (!res.headersSent) return next(error);
+      return res.destroy(error);
     });
+    return storedFile.stream.pipe(res);
   } catch (error) {
     return next(error);
   }
@@ -556,9 +535,7 @@ router.delete("/files/:fileId", async (req, res, next) => {
     );
     if (!file) return res.status(404).json({ message: "File tidak ditemukan." });
     await pool.execute("DELETE FROM files WHERE id = ?", [file.id]);
-    await fs.unlink(path.join(uploadDirectory, file.stored_name)).catch((error) => {
-      if (error.code !== "ENOENT") throw error;
-    });
+    await removeStoredFile(file.stored_name);
     return res.json({ message: "File berhasil dihapus." });
   } catch (error) {
     return next(error);

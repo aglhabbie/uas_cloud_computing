@@ -63,23 +63,25 @@ Persyaratan: Node.js 20+, npm, dan MySQL 8+.
 | `JWT_SECRET` | backend | Secret token minimal 32 karakter; wajib diganti sebelum deploy. |
 | `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME` | backend | Koneksi MySQL. Database harus dibuat terlebih dahulu. |
 | `DB_SSL` | backend | Gunakan `true` untuk koneksi TLS, wajib untuk TiDB Cloud Starter/Essential; default `false` untuk MySQL lokal. |
+| `STORAGE_PROVIDER` | backend | `local` untuk disk lokal; gunakan `vercel-blob` untuk menyimpan file di Vercel Blob private. |
+| `BLOB_READ_WRITE_TOKEN` | backend | Token read-write Vercel Blob; rahasia dan hanya disetel di environment backend. |
 | `FRONTEND_URL` | backend | Origin frontend yang diizinkan CORS; pisahkan beberapa origin dengan koma. |
-| `UPLOAD_DIR` | backend | Direktori file permanen; default `backend/uploads`. |
+| `UPLOAD_DIR` | backend | Direktori unggahan saat `STORAGE_PROVIDER=local`; default `backend/uploads`. |
 | `MAX_FILE_SIZE_MB` | backend | Batas ukuran setiap file; default 20 MB. |
 | `NEXT_PUBLIC_API_URL` | frontend | URL API, misalnya `https://api.domainanda.id/api`. |
 
 ## Deploy ke cloud
 
-Frontend Next.js dan API Node.js dapat dipasang pada layanan cloud yang berbeda. Untuk tugas ini, gunakan Vercel hanya untuk frontend dan jalankan API sebagai layanan Node.js persisten (misalnya VM/cloud server). API ini memakai `app.listen` dan penyimpanan file lokal, jadi jangan deploy backend sebagai Vercel Function. Untuk file yang tahan restart/deploy, `UPLOAD_DIR` harus mengarah ke disk persisten.
+Frontend Next.js dan API Node.js dapat dipasang pada layanan cloud yang berbeda. Gunakan Vercel untuk frontend dan jalankan API sebagai layanan Node.js persisten (misalnya Render, Railway, atau VM); backend Express ini memakai `app.listen`, jadi jangan deploy sebagai Vercel Function. Metadata akun dan file disimpan di TiDB Cloud dan Vercel Blob.
 
 1. Buat database MySQL di server cloud, batasi akses jaringan database hanya untuk API, lalu buat user database khusus aplikasi.
-2. Deploy folder `backend` sebagai layanan Node.js persisten (`npm install`, lalu `npm start`). Atur environment variables backend, termasuk URL publik frontend pada `FRONTEND_URL`. Untuk TiDB Cloud Starter/Essential, set `DB_SSL=true`; koneksi akan memakai TLS 1.2 atau lebih baru dan memverifikasi sertifikat server.
-3. Tetapkan `UPLOAD_DIR` ke volume/disk persisten yang dapat ditulis oleh proses API. **Jangan gunakan filesystem sementara/serverless untuk file unggahan**: file akan hilang saat instance diganti. Direktori unggahan bukan static public folder; file hanya dapat diunduh melalui endpoint terautentikasi.
+2. Buat Vercel Blob store dengan akses **Private**. Salin token read-write ke environment backend sebagai `BLOB_READ_WRITE_TOKEN`; jangan pernah menaruhnya di frontend atau Git.
+3. Deploy folder `backend` sebagai layanan Node.js persisten (`npm install`, lalu `npm start`). Atur `STORAGE_PROVIDER=vercel-blob`, `DB_SSL=true`, kredensial TiDB Cloud, `JWT_SECRET`, dan `FRONTEND_URL` ke origin frontend production. `DB_SSL=true` mengaktifkan TLS 1.2+ dengan verifikasi sertifikat.
 4. Deploy folder `frontend` sebagai proyek Next.js di Vercel (atur Root Directory ke `frontend`). Atur `NEXT_PUBLIC_API_URL` ke URL publik API dan lakukan build ulang.
 5. Aktifkan HTTPS, gunakan secret JWT yang kuat, batasi origin CORS, dan pastikan port API dapat dijangkau dari frontend.
 6. Uji registrasi, login, lima bucket, pembuatan folder, unggah minimal tiga dokumen per bucket sesuai ketentuan ujian, pencarian, unduh, serta penghapusan. Periksa `https://alamat-api/api/health`.
 
-Penyimpanan file saat ini menggunakan disk persisten pada server API (simulasi bucket storage), sedangkan metadata dan akun tersimpan di MySQL. Untuk deployment multi-instance atau skala produksi, ganti media penyimpanan lokal dengan object storage seperti Amazon S3 atau Cloudflare R2.
+Untuk pengembangan lokal, `STORAGE_PROVIDER=local` tetap menyimpan file di `UPLOAD_DIR`. Saat `STORAGE_PROVIDER=vercel-blob`, file diunggah ke private Blob dan hanya dapat diunduh melalui endpoint API terautentikasi.
 
 ## Endpoint API utama
 

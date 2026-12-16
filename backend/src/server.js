@@ -1,9 +1,8 @@
 require("dotenv").config();
 const express = require("express");
 const cors = require("cors");
-const path = require("node:path");
-const fs = require("node:fs/promises");
 const { initializeDatabase, pool } = require("./db");
+const { initializeFileStorage } = require("./file-storage");
 const authRoutes = require("./routes/auth");
 const storageRoutes = require("./routes/storage");
 const { requireAuth } = require("./middleware/auth");
@@ -42,8 +41,7 @@ async function start() {
   if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) {
     throw new Error("JWT_SECRET wajib diisi dengan minimal 32 karakter.");
   }
-  const uploads = path.resolve(process.env.UPLOAD_DIR || path.join(__dirname, "..", "uploads"));
-  await fs.mkdir(uploads, { recursive: true });
+  await initializeFileStorage();
   await initializeDatabase();
   app.listen(port, () => {
     console.log(`Kampus Cloud Storage API berjalan di http://localhost:${port}`);
