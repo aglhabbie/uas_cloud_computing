@@ -1,0 +1,154 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1000" viewBox="0 0 1600 1000" role="img" aria-labelledby="title description">
+  <title id="title">Arsitektur Sistem RuangSimpan</title>
+  <desc id="description">Diagram alur pengguna browser, frontend Next.js dan API Express di Vercel, database TiDB Cloud dengan TLS, dan penyimpanan file Vercel Blob private.</desc>
+  <defs>
+    <linearGradient id="background" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f6faf8"/>
+      <stop offset="1" stop-color="#edf4f1"/>
+    </linearGradient>
+    <linearGradient id="vercel" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#f2f7f5"/>
+    </linearGradient>
+    <filter id="shadow" x="-20%" y="-20%" width="140%" height="150%">
+      <feDropShadow dx="0" dy="10" stdDeviation="13" flood-color="#173a30" flood-opacity=".09"/>
+    </filter>
+    <marker id="arrow" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto">
+      <path d="M1 1L11 6L1 11Z" fill="#66867b"/>
+    </marker>
+    <marker id="arrowGreen" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto">
+      <path d="M1 1L11 6L1 11Z" fill="#0b9278"/>
+    </marker>
+    <style>
+      text{font-family:Inter,"Segoe UI",Arial,sans-serif;fill:#183b32}
+      .title{font-size:38px;font-weight:750;letter-spacing:1.5px}
+      .subtitle{font-size:17px;fill:#71857d}
+      .zone-title{font-size:14px;font-weight:750;letter-spacing:1.6px;fill:#688078}
+      .card-title{font-size:22px;font-weight:700}
+      .card-copy{font-size:15px;fill:#62786f}
+      .small{font-size:13px;fill:#71857d}
+      .tag{font-size:12px;font-weight:700;letter-spacing:.5px}
+      .flow{font-size:13px;font-weight:650;fill:#4e6d62}
+    </style>
+  </defs>
+
+  <rect width="1600" height="1000" fill="url(#background)"/>
+  <circle cx="1450" cy="85" r="220" fill="#dcebe5" opacity=".38"/>
+  <circle cx="120" cy="900" r="250" fill="#e1eee9" opacity=".5"/>
+
+  <text x="800" y="82" text-anchor="middle" class="title">ARSITEKTUR SISTEM</text>
+  <text x="800" y="116" text-anchor="middle" class="subtitle">RuangSimpan · Cloud Storage Kampus</text>
+
+  <!-- Browser / user -->
+  <g filter="url(#shadow)">
+    <rect x="64" y="300" width="315" height="400" rx="24" fill="#ffffff"/>
+  </g>
+  <rect x="64" y="300" width="315" height="9" rx="5" fill="#0b9278"/>
+  <text x="96" y="350" class="zone-title">PENGGUNA</text>
+  <circle cx="221" cy="427" r="54" fill="#e6f4ef"/>
+  <circle cx="221" cy="410" r="17" fill="#0b9278"/>
+  <path d="M184 462c4-23 18-34 37-34s33 11 37 34" fill="#0b9278"/>
+  <text x="221" y="514" text-anchor="middle" class="card-title">Browser</text>
+  <text x="221" y="542" text-anchor="middle" class="card-copy">Web app RuangSimpan</text>
+  <rect x="98" y="575" width="247" height="42" rx="12" fill="#f2f7f5"/>
+  <text x="221" y="601" text-anchor="middle" class="small">Session JWT · localStorage</text>
+  <rect x="98" y="630" width="247" height="38" rx="19" fill="#e7f5f0"/>
+  <text x="221" y="654" text-anchor="middle" class="tag" fill="#087963">HTTPS</text>
+
+  <!-- Vercel boundary -->
+  <rect x="440" y="205" width="670" height="620" rx="30" fill="url(#vercel)" stroke="#d7e5df" stroke-width="2" stroke-dasharray="9 8"/>
+  <rect x="472" y="184" width="146" height="42" rx="21" fill="#173a30"/>
+  <text x="545" y="211" text-anchor="middle" font-size="16" font-weight="750" fill="#ffffff">VERCEL</text>
+  <text x="1074" y="210" text-anchor="end" class="small">Dua project · frontend + API</text>
+
+  <!-- Frontend card -->
+  <g filter="url(#shadow)">
+    <rect x="485" y="275" width="270" height="238" rx="22" fill="#ffffff"/>
+  </g>
+  <rect x="485" y="275" width="270" height="8" rx="4" fill="#5b7fd1"/>
+  <rect x="515" y="307" width="46" height="46" rx="13" fill="#edf1fc"/>
+  <path d="M528 321h20v18h-20zM532 317h20v18" fill="none" stroke="#5675c7" stroke-width="2.5" stroke-linejoin="round"/>
+  <text x="575" y="337" class="card-title">Frontend</text>
+  <text x="515" y="383" class="card-copy">Next.js · React</text>
+  <text x="515" y="409" class="card-copy">Dashboard · login · profil</text>
+  <text x="515" y="435" class="card-copy">Pencarian · upload · download</text>
+  <rect x="515" y="462" width="114" height="29" rx="14" fill="#edf1fc"/>
+  <text x="572" y="482" text-anchor="middle" class="tag" fill="#526fbe">ROOT: frontend</text>
+
+  <!-- API card -->
+  <g filter="url(#shadow)">
+    <rect x="795" y="275" width="280" height="238" rx="22" fill="#ffffff"/>
+  </g>
+  <rect x="795" y="275" width="280" height="8" rx="4" fill="#0b9278"/>
+  <rect x="825" y="307" width="46" height="46" rx="13" fill="#e7f5f0"/>
+  <path d="M839 320h18M839 330h18M839 340h12" stroke="#0b9278" stroke-width="3" stroke-linecap="round"/>
+  <text x="885" y="337" class="card-title">REST API</text>
+  <text x="825" y="383" class="card-copy">Express · Node.js Function</text>
+  <text x="825" y="409" class="card-copy">Autentikasi &amp; otorisasi JWT</text>
+  <text x="825" y="435" class="card-copy">Validasi · metadata · file</text>
+  <rect x="825" y="462" width="113" height="29" rx="14" fill="#e7f5f0"/>
+  <text x="881" y="482" text-anchor="middle" class="tag" fill="#087963">ROOT: backend</text>
+
+  <!-- API routes / flow details -->
+  <rect x="485" y="559" width="590" height="218" rx="22" fill="#f1f7f4" stroke="#dfeae5"/>
+  <text x="515" y="598" class="zone-title">ALUR REQUEST</text>
+  <circle cx="523" cy="637" r="5" fill="#0b9278"/>
+  <text x="541" y="642" class="card-copy">Browser mengirim request HTTPS ke API dengan Bearer token</text>
+  <circle cx="523" cy="680" r="5" fill="#0b9278"/>
+  <text x="541" y="685" class="card-copy">API memverifikasi JWT dan kepemilikan data pengguna</text>
+  <circle cx="523" cy="723" r="5" fill="#0b9278"/>
+  <text x="541" y="728" class="card-copy">API mengakses metadata TiDB dan file private Blob</text>
+
+  <!-- Database -->
+  <g filter="url(#shadow)">
+    <rect x="1200" y="275" width="330" height="220" rx="22" fill="#ffffff"/>
+  </g>
+  <rect x="1200" y="275" width="330" height="8" rx="4" fill="#dc9b3b"/>
+  <ellipse cx="1261" cy="342" rx="30" ry="11" fill="#fff1d9" stroke="#ce8b28" stroke-width="2"/>
+  <path d="M1231 342v42c0 7 13 13 30 13s30-6 30-13v-42M1231 363c0 7 13 12 30 12s30-5 30-12" fill="#fff8eb" stroke="#ce8b28" stroke-width="2"/>
+  <text x="1310" y="348" class="card-title">TiDB Cloud</text>
+  <text x="1232" y="428" class="card-copy">MySQL-compatible database</text>
+  <text x="1232" y="454" class="card-copy">Users · buckets · folders · metadata</text>
+  <rect x="1232" y="465" width="115" height="23" rx="11" fill="#fff1d9"/>
+  <text x="1289" y="481" text-anchor="middle" class="tag" fill="#9a671b">TLS 1.2+</text>
+
+  <!-- Blob -->
+  <g filter="url(#shadow)">
+    <rect x="1200" y="565" width="330" height="220" rx="22" fill="#ffffff"/>
+  </g>
+  <rect x="1200" y="565" width="330" height="8" rx="4" fill="#886fbe"/>
+  <rect x="1232" y="607" width="58" height="52" rx="12" fill="#f0ebfb"/>
+  <path d="M1245 622h32v24h-32zM1252 616h18" fill="none" stroke="#8268b7" stroke-width="2.5" stroke-linejoin="round"/>
+  <text x="1310" y="641" class="card-title">Vercel Blob</text>
+  <text x="1232" y="694" class="card-copy">Private object storage</text>
+  <text x="1232" y="720" class="card-copy">File upload · replace · download · delete</text>
+  <rect x="1232" y="744" width="104" height="25" rx="12" fill="#f0ebfb"/>
+  <text x="1284" y="761" text-anchor="middle" class="tag" fill="#7057a7">PRIVATE</text>
+
+  <!-- Connections -->
+  <path d="M379 405H485" fill="none" stroke="#66867b" stroke-width="3" marker-end="url(#arrow)"/>
+  <rect x="385" y="367" width="94" height="27" rx="13" fill="#f6faf8"/>
+  <text x="432" y="385" text-anchor="middle" class="flow">HTTPS · UI</text>
+
+  <path d="M379 581H430V539H795" fill="none" stroke="#0b9278" stroke-width="3" marker-end="url(#arrowGreen)"/>
+  <rect x="565" y="519" width="166" height="27" rx="13" fill="#eaf5f1"/>
+  <text x="648" y="537" text-anchor="middle" class="flow">REST /api · JWT</text>
+
+  <path d="M1075 365H1200" fill="none" stroke="#66867b" stroke-width="3" marker-end="url(#arrow)"/>
+  <rect x="1084" y="326" width="107" height="27" rx="13" fill="#f6faf8"/>
+  <text x="1137" y="344" text-anchor="middle" class="flow">SQL · TLS</text>
+
+  <path d="M1075 675H1200" fill="none" stroke="#66867b" stroke-width="3" marker-end="url(#arrow)"/>
+  <rect x="1083" y="635" width="110" height="27" rx="13" fill="#f6faf8"/>
+  <text x="1138" y="653" text-anchor="middle" class="flow">Blob SDK</text>
+
+  <!-- Footer -->
+  <line x1="64" y1="884" x2="1536" y2="884" stroke="#d6e3dd"/>
+  <circle cx="88" cy="923" r="6" fill="#0b9278"/>
+  <text x="105" y="928" class="small">Jalur aplikasi</text>
+  <circle cx="258" cy="923" r="6" fill="#dc9b3b"/>
+  <text x="275" y="928" class="small">Data terstruktur</text>
+  <circle cx="443" cy="923" r="6" fill="#886fbe"/>
+  <text x="460" y="928" class="small">File privat</text>
+  <text x="1536" y="928" text-anchor="end" class="small">RuangSimpan · Arsitektur production</text>
+</svg>
