@@ -1,0 +1,92 @@
+# RuangSimpan — Cloud Storage Kampus
+
+Aplikasi simulasi bucket storage untuk pengelolaan dokumen akademik. Frontend dan REST API dipisah agar mudah dikembangkan dan di-deploy secara terpisah.
+
+## Fitur
+
+- Registrasi dan login menggunakan MySQL, kata sandi disimpan dalam bentuk hash bcrypt.
+- Setiap akun baru mendapat lima bucket sesuai kisi-kisi: `bucket-akademik`, `bucket-dosen`, `bucket-materi`, `bucket-administrasi`, dan `bucket-arsip`.
+- Folder awal yang relevan dibuat otomatis untuk setiap bucket; pengguna dapat menambahkan folder lagi.
+- Unggah banyak file melalui panel file pada folder yang dipilih, dengan tombol atau drag-and-drop (PDF, DOCX, XLSX, JPG/JPEG, maksimal 20 MB per file). Upload langsung ke root bucket tidak diizinkan agar file selalu terorganisasi.
+- Dashboard berisi diagram penggunaan ruang dan jumlah file per bucket; memilih bucket menampilkan isi bucket saja.
+- Edit/hapus bucket dari navigasi samping, rename/hapus folder, rename/unggah ulang/hapus file.
+- Ukuran penyimpanan ditampilkan untuk setiap bucket, ukuran kumulatif folder termasuk subfolder, dan ukuran setiap file.
+- Pencarian nama file di seluruh bucket dan navigasi folder dengan breadcrumb serta tombol kembali.
+- Profil dapat mengubah nama/email dan mengganti kata sandi setelah memverifikasi kata sandi saat ini.
+- Data dan file setiap akun dipisahkan. API memeriksa kepemilikan bucket sebelum mengakses isinya.
+
+## Struktur
+
+```text
+backend/       Express REST API, autentikasi, MySQL, dan penyimpanan file
+  database/    Skema MySQL
+  src/         Server, middleware, dan routes API
+  uploads/     File unggahan (tidak masuk version control)
+frontend/      Next.js App Router, antarmuka, dan formulir autentikasi
+```
+
+## Menjalankan secara lokal
+
+Persyaratan: Node.js 20+, npm, dan MySQL 8+.
+
+1. Buat database MySQL:
+
+   ```sql
+   CREATE DATABASE kampus_cloud_storage CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+   ```
+
+2. Salin `backend/.env.example` menjadi `backend/.env`, lalu isi kredensial MySQL dan ganti `JWT_SECRET` dengan nilai acak minimal 32 karakter. Backend membuat tabel secara otomatis saat pertama kali dijalankan.
+3. Jalankan API:
+
+   ```powershell
+   cd backend
+   npm install
+   npm run dev
+   ```
+
+   API tersedia di `http://localhost:4000`; pemeriksaan status: `http://localhost:4000/api/health`.
+
+4. Salin `frontend/.env.example` menjadi `frontend/.env.local`, lalu jalankan frontend pada terminal lain:
+
+   ```powershell
+   cd frontend
+   npm install
+   npm run dev
+   ```
+
+   Buka `http://localhost:3000`, lalu buat akun baru. Lima bucket dan folder awal akan dibuat saat registrasi berhasil.
+
+## Konfigurasi
+
+| Variabel | Lokasi | Keterangan |
+| --- | --- | --- |
+| `JWT_SECRET` | backend | Secret token minimal 32 karakter; wajib diganti sebelum deploy. |
+| `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME` | backend | Koneksi MySQL. Database harus dibuat terlebih dahulu. |
+| `FRONTEND_URL` | backend | Origin frontend yang diizinkan CORS; pisahkan beberapa origin dengan koma. |
+| `UPLOAD_DIR` | backend | Direktori file permanen; default `backend/uploads`. |
+| `MAX_FILE_SIZE_MB` | backend | Batas ukuran setiap file; default 20 MB. |
+| `NEXT_PUBLIC_API_URL` | frontend | URL API, misalnya `https://api.domainanda.id/api`. |
+
+## Deploy ke cloud
+
+Frontend Next.js dan API Node.js dapat dipasang pada layanan cloud yang berbeda. Untuk tugas ini, pilihan sederhana adalah frontend di Vercel dan API + MySQL pada VM/cloud server dengan disk persisten.
+
+1. Buat database MySQL di server cloud, batasi akses jaringan database hanya untuk API, lalu buat user database khusus aplikasi.
+2. Deploy folder `backend` sebagai layanan Node.js (`npm install`, lalu `npm start`). Atur environment variables backend, termasuk URL publik frontend pada `FRONTEND_URL`.
+3. Tetapkan `UPLOAD_DIR` ke volume/disk persisten yang dapat ditulis oleh proses API. **Jangan gunakan filesystem sementara/serverless untuk file unggahan**: file akan hilang saat instance diganti. Direktori unggahan bukan static public folder; file hanya dapat diunduh melalui endpoint terautentikasi.
+4. Deploy folder `frontend` sebagai proyek Next.js. Atur `NEXT_PUBLIC_API_URL` ke URL publik API dan lakukan build ulang.
+5. Aktifkan HTTPS, gunakan secret JWT yang kuat, batasi origin CORS, dan pastikan port API dapat dijangkau dari frontend.
+6. Uji registrasi, login, lima bucket, pembuatan folder, unggah minimal tiga dokumen per bucket sesuai ketentuan ujian, pencarian, unduh, serta penghapusan. Periksa `https://alamat-api/api/health`.
+
+Penyimpanan file saat ini menggunakan disk persisten pada server API (simulasi bucket storage), sedangkan metadata dan akun tersimpan di MySQL. Untuk deployment multi-instance atau skala produksi, ganti media penyimpanan lokal dengan object storage seperti Amazon S3 atau Cloudflare R2.
+
+## Endpoint API utama
+
+- `POST /api/auth/register`, `POST /api/auth/login`, `GET/PATCH /api/auth/me`, `PATCH /api/auth/password`
+- `GET /api/buckets`, `POST /api/buckets`, `PATCH/DELETE /api/buckets/:bucketId`
+- `GET /api/buckets/:bucketId/items?folderId=...`
+- `POST /api/buckets/:bucketId/folders`, `PATCH/DELETE /api/buckets/:bucketId/folders/:folderId`
+- `POST /api/buckets/:bucketId/files`, `PATCH/PUT/DELETE /api/files/:fileId`
+- `GET /api/files/search?q=...`, `GET /api/files/:fileId/download`
+
+Endpoint selain health dan autentikasi memerlukan header `Authorization: Bearer <token>`.
