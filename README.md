@@ -62,6 +62,7 @@ Persyaratan: Node.js 20+, npm, dan MySQL 8+.
 | --- | --- | --- |
 | `JWT_SECRET` | backend | Secret token minimal 32 karakter; wajib diganti sebelum deploy. |
 | `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME` | backend | Koneksi MySQL. Database harus dibuat terlebih dahulu. |
+| `DB_SSL` | backend | Gunakan `true` untuk koneksi TLS, wajib untuk TiDB Cloud Starter/Essential; default `false` untuk MySQL lokal. |
 | `FRONTEND_URL` | backend | Origin frontend yang diizinkan CORS; pisahkan beberapa origin dengan koma. |
 | `UPLOAD_DIR` | backend | Direktori file permanen; default `backend/uploads`. |
 | `MAX_FILE_SIZE_MB` | backend | Batas ukuran setiap file; default 20 MB. |
@@ -69,12 +70,12 @@ Persyaratan: Node.js 20+, npm, dan MySQL 8+.
 
 ## Deploy ke cloud
 
-Frontend Next.js dan API Node.js dapat dipasang pada layanan cloud yang berbeda. Untuk tugas ini, pilihan sederhana adalah frontend di Vercel dan API + MySQL pada VM/cloud server dengan disk persisten.
+Frontend Next.js dan API Node.js dapat dipasang pada layanan cloud yang berbeda. Untuk tugas ini, gunakan Vercel hanya untuk frontend dan jalankan API sebagai layanan Node.js persisten (misalnya VM/cloud server). API ini memakai `app.listen` dan penyimpanan file lokal, jadi jangan deploy backend sebagai Vercel Function. Untuk file yang tahan restart/deploy, `UPLOAD_DIR` harus mengarah ke disk persisten.
 
 1. Buat database MySQL di server cloud, batasi akses jaringan database hanya untuk API, lalu buat user database khusus aplikasi.
-2. Deploy folder `backend` sebagai layanan Node.js (`npm install`, lalu `npm start`). Atur environment variables backend, termasuk URL publik frontend pada `FRONTEND_URL`.
+2. Deploy folder `backend` sebagai layanan Node.js persisten (`npm install`, lalu `npm start`). Atur environment variables backend, termasuk URL publik frontend pada `FRONTEND_URL`. Untuk TiDB Cloud Starter/Essential, set `DB_SSL=true`; koneksi akan memakai TLS 1.2 atau lebih baru dan memverifikasi sertifikat server.
 3. Tetapkan `UPLOAD_DIR` ke volume/disk persisten yang dapat ditulis oleh proses API. **Jangan gunakan filesystem sementara/serverless untuk file unggahan**: file akan hilang saat instance diganti. Direktori unggahan bukan static public folder; file hanya dapat diunduh melalui endpoint terautentikasi.
-4. Deploy folder `frontend` sebagai proyek Next.js. Atur `NEXT_PUBLIC_API_URL` ke URL publik API dan lakukan build ulang.
+4. Deploy folder `frontend` sebagai proyek Next.js di Vercel (atur Root Directory ke `frontend`). Atur `NEXT_PUBLIC_API_URL` ke URL publik API dan lakukan build ulang.
 5. Aktifkan HTTPS, gunakan secret JWT yang kuat, batasi origin CORS, dan pastikan port API dapat dijangkau dari frontend.
 6. Uji registrasi, login, lima bucket, pembuatan folder, unggah minimal tiga dokumen per bucket sesuai ketentuan ujian, pencarian, unduh, serta penghapusan. Periksa `https://alamat-api/api/health`.
 
