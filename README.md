@@ -62,7 +62,7 @@ Persyaratan: Node.js 20+, npm, dan MySQL 8+.
 | --- | --- | --- |
 | `JWT_SECRET` | backend | Secret token minimal 32 karakter; wajib diganti sebelum deploy. |
 | `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME` | backend | Koneksi MySQL. Database harus dibuat terlebih dahulu. |
-| `DB_SSL` | backend | Gunakan `true` untuk koneksi TLS, wajib untuk TiDB Cloud Starter/Essential; default `false` untuk MySQL lokal. |
+| `DB_SSL` | backend | Host database remote otomatis memakai TLS 1.2+; set `true` untuk memaksa TLS pada MySQL lokal. |
 | `STORAGE_PROVIDER` | backend | `local` untuk disk lokal; gunakan `vercel-blob` untuk menyimpan file di Vercel Blob private. |
 | `BLOB_READ_WRITE_TOKEN` | backend | Token read-write Vercel Blob; rahasia dan hanya disetel di environment backend. |
 | `FRONTEND_URL` | backend | Origin frontend yang diizinkan CORS; pisahkan beberapa origin dengan koma. |
@@ -76,7 +76,7 @@ Frontend Next.js dan API Node.js dapat dipasang pada layanan cloud yang berbeda.
 
 1. Buat database MySQL di server cloud, batasi akses jaringan database hanya untuk API, lalu buat user database khusus aplikasi.
 2. Buat Vercel Blob store dengan akses **Private**. Salin token read-write ke environment backend sebagai `BLOB_READ_WRITE_TOKEN`; jangan pernah menaruhnya di frontend atau Git.
-3. Deploy folder `backend` sebagai layanan Node.js persisten (`npm install`, lalu `npm start`). Atur `STORAGE_PROVIDER=vercel-blob`, `DB_SSL=true`, kredensial TiDB Cloud, `JWT_SECRET`, dan `FRONTEND_URL` ke origin frontend production. `DB_SSL=true` mengaktifkan TLS 1.2+ dengan verifikasi sertifikat.
+3. Deploy folder `backend` sebagai layanan Node.js persisten (`npm install`, lalu `npm start`). Atur `STORAGE_PROVIDER=vercel-blob`, kredensial TiDB Cloud, `JWT_SECRET`, dan `FRONTEND_URL` ke origin frontend production. Host database remote otomatis menggunakan TLS 1.2+ dengan verifikasi sertifikat.
 4. Deploy folder `frontend` sebagai proyek Next.js di Vercel (atur Root Directory ke `frontend`). Atur `NEXT_PUBLIC_API_URL` ke URL publik API dan lakukan build ulang.
 5. Aktifkan HTTPS, gunakan secret JWT yang kuat, batasi origin CORS, dan pastikan port API dapat dijangkau dari frontend.
 6. Uji registrasi, login, lima bucket, pembuatan folder, unggah minimal tiga dokumen per bucket sesuai ketentuan ujian, pencarian, unduh, serta penghapusan. Periksa `https://alamat-api/api/health`.
