@@ -24,6 +24,24 @@ app.use(cors({
 }));
 app.use(express.json({ limit: "1mb" }));
 
+let initialization;
+function initialize() {
+  if (!initialization) {
+    initialization = (async () => {
+      if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) {
+        throw new Error("JWT_SECRET wajib diisi dengan minimal 32 karakter.");
+      }
+      await initializeFileStorage();
+      await initializeDatabase();
+    })();
+  }
+  return initialization;
+}
+
+app.use((req, res, next) => {
+  initialize().then(() => next(), next);
+});
+
 app.get("/api/health", async (req, res, next) => {
   try {
     await pool.query("SELECT 1");
@@ -38,17 +56,17 @@ app.use(notFound);
 app.use(errorHandler);
 
 async function start() {
-  if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) {
-    throw new Error("JWT_SECRET wajib diisi dengan minimal 32 karakter.");
-  }
-  await initializeFileStorage();
-  await initializeDatabase();
+  await initialize();
   app.listen(port, () => {
     console.log(`Kampus Cloud Storage API berjalan di http://localhost:${port}`);
   });
 }
 
-start().catch((error) => {
-  console.error("API gagal dijalankan:", error);
-  process.exitCode = 1;
-});
+if (require.main === module) {
+  start().catch((error) => {
+    console.error("API gagal dijalankan:", error);
+    process.exitCode = 1;
+  });
+}
+
+module.exports = app;
