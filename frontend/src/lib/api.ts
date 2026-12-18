@@ -42,6 +42,8 @@ export type Breadcrumb = { id: string; name: string };
 
 const API_URL = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000/api").replace(/\/$/, "");
 const CONNECTION_ERROR_MESSAGE = "Server tidak dapat dihubungi. Pastikan backend sedang berjalan, lalu coba lagi.";
+export const MAX_FILE_SIZE_MB = Number(process.env.NEXT_PUBLIC_MAX_FILE_SIZE_MB || 20);
+const MAX_FILE_SIZE_BYTES = MAX_FILE_SIZE_MB * 1024 * 1024;
 const MIME_TYPES: Record<string, string> = {
   ".pdf": "application/pdf",
   ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -113,6 +115,10 @@ export async function apiRequest<T>(path: string, options: RequestInit = {}): Pr
 }
 
 export async function uploadFileToFolder(bucketId: string, folderId: string, file: File) {
+  if (file.size > MAX_FILE_SIZE_BYTES) {
+    throw new Error(`Ukuran file maksimal ${MAX_FILE_SIZE_MB} MB.`);
+  }
+
   if (process.env.NEXT_PUBLIC_UPLOAD_MODE === "vercel-blob") {
     const token = getToken();
     if (!token) throw new Error("Silakan masuk untuk mengunggah file.");

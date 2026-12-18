@@ -10,7 +10,11 @@ const { ALLOWED_TYPES } = require("../constants");
 const { openStoredFile, removeStoredFile, saveUploadedFile } = require("../file-storage");
 
 const router = Router();
-const maxFileSize = Number(process.env.MAX_FILE_SIZE_MB || 20) * 1024 * 1024;
+const configuredMaxFileSize = Number(process.env.MAX_FILE_SIZE_MB || 20) * 1024 * 1024;
+const vercelTiDBLimit = process.env.VERCEL && process.env.STORAGE_PROVIDER === "tidb"
+  ? 4 * 1024 * 1024
+  : Infinity;
+const maxFileSize = Math.min(configuredMaxFileSize, vercelTiDBLimit);
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: maxFileSize, files: 1 },
@@ -485,9 +489,19 @@ router.post("/buckets/:bucketId/files", receiveSingleFile, async (req, res, next
     };
     await pool.execute(
       `INSERT INTO files
-        (id, bucket_id, folder_id, uploaded_by, original_name, stored_name, mime_type, size_bytes)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      [file.id, file.bucketId, file.folderId, file.userId, file.originalName, file.storedName, file.mimeType, file.size],
+        (id, bucket_id, folder_id, uploaded_by, original_name, stored_name, mime_type, size_bytes, file_data)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        file.id,
+        file.bucketId,
+        file.folderId,
+        file.userId,
+        file.originalName,
+        file.storedName,
+        file.mimeType,
+        file.size,
+        process.env.STORAGE_PROVIDER === "tidb" ? req.file.buffer : null,
+      ],
     );
     return res.status(201).json({
       file: {
@@ -557,8 +571,14 @@ router.put("/files/:fileId", receiveSingleFile, async (req, res, next) => {
     newStoredName = await saveUploadedFile(req.file);
     await pool.execute(
       `UPDATE files SET stored_name = ?, mime_type = ?, size_bytes = ?,
-        created_at = CURRENT_TIMESTAMP WHERE id = ?`,
-      [newStoredName, req.file.mimetype, req.file.size, existing.id],
+        file_data = ?, created_at = CURRENT_TIMESTAMP WHERE id = ?`,
+      [
+        newStoredName,
+        req.file.mimetype,
+        req.file.size,
+        process.env.STORAGE_PROVIDER === "tidb" ? req.file.buffer : null,
+        existing.id,
+      ],
     );
   } catch (error) {
     if (newStoredName) {

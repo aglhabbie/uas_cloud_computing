@@ -29,6 +29,17 @@ async function initializeDatabase() {
     for (const statement of schema.split(";").map((part) => part.trim()).filter(Boolean)) {
       await connection.query(statement);
     }
+    const [[fileDataColumn]] = await connection.query(
+      `SELECT COLUMN_NAME FROM information_schema.COLUMNS
+       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'files' AND COLUMN_NAME = 'file_data'`,
+    );
+    if (!fileDataColumn) {
+      try {
+        await connection.query("ALTER TABLE files ADD COLUMN file_data LONGBLOB NULL");
+      } catch (error) {
+        if (error.code !== "ER_DUP_FIELDNAME") throw error;
+      }
+    }
   } finally {
     connection.release();
   }

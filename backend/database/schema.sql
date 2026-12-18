@@ -37,6 +37,7 @@ CREATE TABLE IF NOT EXISTS files (
   stored_name VARCHAR(255) NOT NULL,
   mime_type VARCHAR(150) NOT NULL,
   size_bytes BIGINT UNSIGNED NOT NULL,
+  file_data LONGBLOB NULL,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   KEY idx_files_bucket_folder (bucket_id, folder_id),
   KEY idx_files_name (original_name),

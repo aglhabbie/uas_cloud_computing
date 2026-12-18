@@ -7,7 +7,7 @@ import {
   Cloud, File, FileImage, FileSpreadsheet, FileText, Folder, FolderPlus, HardDrive, LayoutDashboard,
   LogOut, Menu, Moon, Pencil, Plus, RefreshCw, Save, Search, ShieldCheck, Sun, Trash2, Upload, X,
 } from "lucide-react";
-import { apiRequest, Bucket, Breadcrumb, clearSession, downloadFile, Folder as StorageFolder, getSavedUser, getToken, StoredFile, uploadFileToFolder, User } from "@/lib/api";
+import { apiRequest, Bucket, Breadcrumb, clearSession, downloadFile, Folder as StorageFolder, getSavedUser, getToken, MAX_FILE_SIZE_MB, StoredFile, uploadFileToFolder, User } from "@/lib/api";
 import { applyTheme, getStoredTheme, type Theme } from "@/lib/theme";
 
 type BucketResponse = { buckets: Bucket[] };
@@ -208,6 +208,11 @@ export default function Home() {
       showNotice(`Format tidak didukung: ${rejected.map((file) => file.name).join(", ")}. Gunakan PDF, DOCX, XLSX, atau JPG.`);
       return;
     }
+    const oversized = Array.from(files).filter((file) => file.size > MAX_FILE_SIZE_MB * 1024 * 1024);
+    if (oversized.length) {
+      showNotice(`Ukuran file maksimal ${MAX_FILE_SIZE_MB} MB: ${oversized.map((file) => file.name).join(", ")}.`);
+      return;
+    }
     setBusy(true);
     setNotice("");
     try {
@@ -232,6 +237,10 @@ export default function Home() {
     if (!replaceTarget) return;
     if (!/\.(pdf|docx|xlsx|jpe?g)$/i.test(file.name)) {
       showNotice("Format tidak didukung. Gunakan PDF, DOCX, XLSX, atau JPG.");
+      return;
+    }
+    if (file.size > MAX_FILE_SIZE_MB * 1024 * 1024) {
+      showNotice(`Ukuran file maksimal ${MAX_FILE_SIZE_MB} MB.`);
       return;
     }
 
@@ -636,7 +645,7 @@ export default function Home() {
                 <div className="table-title"><div><h3>File</h3><span>{contents?.files.length || 0} file</span></div><button className="primary-button add-file-button" onClick={() => setUploadPanelOpen((open) => !open)} disabled={!currentFolderId}><Plus size={15} /> Tambah file</button></div>
                 {!currentFolderId && <p className="folder-required-note">Pilih folder di atas terlebih dahulu agar file tersimpan rapi di dalam folder.</p>}
                 {uploadPanelOpen && currentFolderId && <div className={`drop-zone file-drop-zone ${dragging ? "drag-active" : ""} ${busy ? "uploading" : ""}`} onDragOver={(event) => { event.preventDefault(); setDragging(true); }} onDragLeave={() => setDragging(false)} onDrop={onDrop}>
-                  <span className="drop-icon"><Upload size={19} /></span><span><strong>{busy ? "Sedang mengunggah file..." : `Unggah ke ${contents?.breadcrumbs.map((item) => item.name).join(" / ") || activeBucket?.name || "bucket"}`}</strong><small>Tarik file ke area ini atau pilih file · PDF, DOCX, XLSX, JPG (maks. 20 MB)</small></span>
+                  <span className="drop-icon"><Upload size={19} /></span><span><strong>{busy ? "Sedang mengunggah file..." : `Unggah ke ${contents?.breadcrumbs.map((item) => item.name).join(" / ") || activeBucket?.name || "bucket"}`}</strong><small>Tarik file ke area ini atau pilih file · PDF, DOCX, XLSX, JPG (maks. {MAX_FILE_SIZE_MB} MB)</small></span>
                   <button className="outline-button choose-file-button" onClick={() => fileInput.current?.click()} disabled={busy}>Pilih file</button>
                   <input ref={fileInput} type="file" accept=".pdf,.docx,.xlsx,.jpg,.jpeg" multiple hidden onChange={onFileChange} />
                 </div>}
