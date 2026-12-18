@@ -9,14 +9,19 @@ const { notFound, errorHandler } = require("./middleware/errors");
 
 const app = express();
 const port = Number(process.env.PORT || 4000);
-const frontendOrigins = (process.env.FRONTEND_URL || "http://localhost:3000")
+const frontendOriginPatterns = (process.env.FRONTEND_URL || "http://localhost:3000")
   .split(",")
-  .map((origin) => origin.trim());
+  .map((origin) => {
+    const escaped = origin.trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    return new RegExp(`^${escaped.replace(/\\\*/g, "[^./:]+")}$`);
+  });
 
 app.use(cors({
   origin(origin, callback) {
-    if (!origin || frontendOrigins.includes(origin)) return callback(null, true);
-    return callback(new Error("Origin tidak diizinkan oleh kebijakan CORS."));
+    if (!origin || frontendOriginPatterns.some((pattern) => pattern.test(origin))) {
+      return callback(null, true);
+    }
+    return callback(null, false);
   },
   methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
   allowedHeaders: ["Content-Type", "Authorization"],

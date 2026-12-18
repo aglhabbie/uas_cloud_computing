@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1000" viewBox="0 0 1600 1000" role="img" aria-labelledby="title description">
   <title id="title">Arsitektur Sistem RuangSimpan</title>
-  <desc id="description">Diagram alur pengguna browser, frontend Next.js dan API Express di Vercel, database TiDB Cloud dengan TLS, dan penyimpanan file Vercel Blob private.</desc>
+  <desc id="description">Diagram alur pengguna browser, frontend Next.js dan API Express di Vercel, dengan metadata serta bytes file disimpan di TiDB Cloud menggunakan TLS.</desc>
   <defs>
     <linearGradient id="background" x1="0" y1="0" x2="1" y2="1">
       <stop offset="0" stop-color="#f6faf8"/>
@@ -97,33 +97,23 @@
   <circle cx="523" cy="680" r="5" fill="#0b9278"/>
   <text x="541" y="685" class="card-copy">API memverifikasi JWT dan kepemilikan data pengguna</text>
   <circle cx="523" cy="723" r="5" fill="#0b9278"/>
-  <text x="541" y="728" class="card-copy">API mengakses metadata TiDB dan file private Blob</text>
+  <text x="541" y="728" class="card-copy">API menyimpan metadata dan bytes file di tabel files TiDB</text>
 
-  <!-- Database -->
+  <!-- TiDB stores metadata and file bytes -->
   <g filter="url(#shadow)">
-    <rect x="1200" y="275" width="330" height="220" rx="22" fill="#ffffff"/>
+    <rect x="1200" y="275" width="330" height="390" rx="22" fill="#ffffff"/>
   </g>
   <rect x="1200" y="275" width="330" height="8" rx="4" fill="#dc9b3b"/>
   <ellipse cx="1261" cy="342" rx="30" ry="11" fill="#fff1d9" stroke="#ce8b28" stroke-width="2"/>
   <path d="M1231 342v42c0 7 13 13 30 13s30-6 30-13v-42M1231 363c0 7 13 12 30 12s30-5 30-12" fill="#fff8eb" stroke="#ce8b28" stroke-width="2"/>
   <text x="1310" y="348" class="card-title">TiDB Cloud</text>
   <text x="1232" y="428" class="card-copy">MySQL-compatible database</text>
-  <text x="1232" y="454" class="card-copy">Users · buckets · folders · metadata</text>
-  <rect x="1232" y="465" width="115" height="23" rx="11" fill="#fff1d9"/>
-  <text x="1289" y="481" text-anchor="middle" class="tag" fill="#9a671b">TLS 1.2+</text>
-
-  <!-- Blob -->
-  <g filter="url(#shadow)">
-    <rect x="1200" y="565" width="330" height="220" rx="22" fill="#ffffff"/>
-  </g>
-  <rect x="1200" y="565" width="330" height="8" rx="4" fill="#886fbe"/>
-  <rect x="1232" y="607" width="58" height="52" rx="12" fill="#f0ebfb"/>
-  <path d="M1245 622h32v24h-32zM1252 616h18" fill="none" stroke="#8268b7" stroke-width="2.5" stroke-linejoin="round"/>
-  <text x="1310" y="641" class="card-title">Vercel Blob</text>
-  <text x="1232" y="694" class="card-copy">Private object storage</text>
-  <text x="1232" y="720" class="card-copy">File upload · replace · download · delete</text>
-  <rect x="1232" y="744" width="104" height="25" rx="12" fill="#f0ebfb"/>
-  <text x="1284" y="761" text-anchor="middle" class="tag" fill="#7057a7">PRIVATE</text>
+  <text x="1232" y="464" class="card-copy">Users · buckets · folders</text>
+  <text x="1232" y="493" class="card-copy">File metadata · ukuran · tipe</text>
+  <rect x="1232" y="518" width="247" height="42" rx="12" fill="#fff1d9"/>
+  <text x="1355" y="544" text-anchor="middle" class="tag" fill="#9a671b">files.file_data · LONGBLOB</text>
+  <rect x="1232" y="580" width="115" height="23" rx="11" fill="#fff1d9"/>
+  <text x="1289" y="596" text-anchor="middle" class="tag" fill="#9a671b">TLS 1.2+</text>
 
   <!-- Connections -->
   <path d="M379 405H485" fill="none" stroke="#66867b" stroke-width="3" marker-end="url(#arrow)"/>
@@ -138,17 +128,11 @@
   <rect x="1084" y="326" width="107" height="27" rx="13" fill="#f6faf8"/>
   <text x="1137" y="344" text-anchor="middle" class="flow">SQL · TLS</text>
 
-  <path d="M1075 675H1200" fill="none" stroke="#66867b" stroke-width="3" marker-end="url(#arrow)"/>
-  <rect x="1083" y="635" width="110" height="27" rx="13" fill="#f6faf8"/>
-  <text x="1138" y="653" text-anchor="middle" class="flow">Blob SDK</text>
-
   <!-- Footer -->
   <line x1="64" y1="884" x2="1536" y2="884" stroke="#d6e3dd"/>
   <circle cx="88" cy="923" r="6" fill="#0b9278"/>
   <text x="105" y="928" class="small">Jalur aplikasi</text>
   <circle cx="258" cy="923" r="6" fill="#dc9b3b"/>
-  <text x="275" y="928" class="small">Data terstruktur</text>
-  <circle cx="443" cy="923" r="6" fill="#886fbe"/>
-  <text x="460" y="928" class="small">File privat</text>
+  <text x="275" y="928" class="small">Metadata + bytes file di TiDB</text>
   <text x="1536" y="928" text-anchor="end" class="small">RuangSimpan · Arsitektur production</text>
 </svg>
