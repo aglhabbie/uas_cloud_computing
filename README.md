@@ -63,7 +63,7 @@ Persyaratan: Node.js 20+, npm, dan MySQL 8+.
 | `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD`, `DB_NAME` | backend | Koneksi MySQL. Database harus dibuat terlebih dahulu. |
 | `DB_SSL` | backend | Host database remote otomatis memakai TLS 1.2+; set `true` untuk memaksa TLS pada MySQL lokal. |
 | `NEXT_PUBLIC_MAX_FILE_SIZE_MB` | frontend | Batas ukuran untuk validasi UI; default 20 MB. Set 4 di production Vercel dengan TiDB. |
-| `FRONTEND_URL` | backend | Origin frontend yang diizinkan CORS; pisahkan beberapa origin dengan koma. |
+| `FRONTEND_URL` | backend | Origin frontend yang diizinkan CORS (contoh `https://app.example.com`, tanpa `/api`); pisahkan beberapa origin dengan koma. URL preview Vercel juga harus ditambahkan jika digunakan. |
 | `MAX_FILE_SIZE_MB` | backend | Batas ukuran setiap file; default 20 MB. Di Vercel, batas maksimal otomatis 4 MB. |
 | `NEXT_PUBLIC_API_URL` | frontend | URL API, misalnya `https://api.domainanda.id/api`. |
 

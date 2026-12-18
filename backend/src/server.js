@@ -18,7 +18,7 @@ app.use(cors({
     if (!origin || frontendOrigins.includes(origin)) return callback(null, true);
     return callback(new Error("Origin tidak diizinkan oleh kebijakan CORS."));
   },
-  methods: ["GET", "POST", "DELETE", "OPTIONS"],
+  methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
   allowedHeaders: ["Content-Type", "Authorization"],
 }));
 app.use(express.json({ limit: "1mb" }));
