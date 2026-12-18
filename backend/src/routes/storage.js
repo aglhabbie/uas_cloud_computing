@@ -2,6 +2,8 @@ const { Router } = require("express");
 const { randomUUID } = require("node:crypto");
 const path = require("node:path");
 const multer = require("multer");
+const { del, head } = require("@vercel/blob");
+const { handleUpload } = require("@vercel/blob/client");
 const { z } = require("zod");
 const { pool } = require("../db");
 const { ALLOWED_TYPES } = require("../constants");
@@ -45,6 +47,151 @@ const folderSchema = z.object({
 });
 const fileNameSchema = z.object({
   originalName: z.string().trim().min(1).max(255),
+});
+const directUploadSchema = z.object({
+  uploadId: z.string().uuid(),
+  folderId: z.string().uuid(),
+  originalName: z.string().trim().min(1).max(255),
+  mimeType: z.string().trim().min(1).max(150),
+});
+const directUploadTokenSchema = directUploadSchema.extend({
+  userId: z.string().uuid(),
+  bucketId: z.string().uuid(),
+});
+
+function parseUploadPayload(value, schema) {
+  let payload;
+  try {
+    payload = JSON.parse(value || "");
+  } catch {
+    const error = new Error("Informasi unggahan tidak valid.");
+    error.status = 400;
+    throw error;
+  }
+  const parsed = schema.safeParse(payload);
+  if (!parsed.success) {
+    const error = new Error("Informasi unggahan tidak valid.");
+    error.status = 400;
+    throw error;
+  }
+  return parsed.data;
+}
+
+function validateDirectUpload(pathname, metadata) {
+  const originalName = metadata.originalName.trim().replace(/[\\/]/g, "-");
+  const extension = path.extname(originalName).toLowerCase();
+  const acceptedMimes = ALLOWED_TYPES[extension];
+  if (!originalName || !acceptedMimes || !acceptedMimes.includes(metadata.mimeType)) {
+    const error = new Error("Format file harus PDF, DOCX, XLSX, atau JPG.");
+    error.status = 400;
+    throw error;
+  }
+  if (pathname !== `files/${metadata.uploadId}${extension}`) {
+    const error = new Error("Tujuan unggahan tidak valid.");
+    error.status = 400;
+    throw error;
+  }
+  return { originalName, extension };
+}
+
+router.post("/buckets/:bucketId/files/upload", async (req, res, next) => {
+  if (process.env.STORAGE_PROVIDER !== "vercel-blob" || !process.env.BLOB_READ_WRITE_TOKEN) {
+    return res.status(503).json({ message: "Unggah langsung Vercel Blob belum dikonfigurasi." });
+  }
+
+  try {
+    const result = await handleUpload({
+      body: req.body,
+      request: req,
+      token: process.env.BLOB_READ_WRITE_TOKEN,
+      onBeforeGenerateToken: async (pathname, clientPayload) => {
+        const metadata = parseUploadPayload(clientPayload, directUploadSchema);
+        const { originalName } = validateDirectUpload(pathname, metadata);
+        const bucketId = req.params.bucketId;
+        const [[bucket]] = await pool.execute(
+          "SELECT id FROM buckets WHERE id = ? AND user_id = ?",
+          [bucketId, req.user.id],
+        );
+        if (!bucket) {
+          const error = new Error("Bucket tidak ditemukan.");
+          error.status = 404;
+          throw error;
+        }
+        const [[folder]] = await pool.execute(
+          "SELECT id FROM folders WHERE id = ? AND bucket_id = ?",
+          [metadata.folderId, bucket.id],
+        );
+        if (!folder) {
+          const error = new Error("Folder tujuan tidak valid.");
+          error.status = 400;
+          throw error;
+        }
+
+        return {
+          allowedContentTypes: [metadata.mimeType],
+          maximumSizeInBytes: maxFileSize,
+          addRandomSuffix: false,
+          tokenPayload: JSON.stringify({
+            ...metadata,
+            originalName,
+            userId: req.user.id,
+            bucketId: bucket.id,
+          }),
+        };
+      },
+      onUploadCompleted: async ({ blob, tokenPayload }) => {
+        const metadata = parseUploadPayload(tokenPayload, directUploadTokenSchema);
+        const { originalName } = validateDirectUpload(blob.pathname, metadata);
+        try {
+          const [[existing]] = await pool.execute(
+            "SELECT id FROM files WHERE stored_name = ?",
+            [blob.pathname],
+          );
+          if (existing) return;
+
+          const [[bucket]] = await pool.execute(
+            "SELECT id FROM buckets WHERE id = ? AND user_id = ?",
+            [metadata.bucketId, metadata.userId],
+          );
+          const [[folder]] = await pool.execute(
+            "SELECT id FROM folders WHERE id = ? AND bucket_id = ?",
+            [metadata.folderId, metadata.bucketId],
+          );
+          if (!bucket || !folder) throw new Error("Bucket atau folder tujuan sudah tidak tersedia.");
+
+          const blobMetadata = await head(blob.pathname, { token: process.env.BLOB_READ_WRITE_TOKEN });
+          if (blobMetadata.size > maxFileSize || blobMetadata.contentType !== metadata.mimeType) {
+            throw new Error("File tidak memenuhi batas ukuran atau tipe yang diizinkan.");
+          }
+          await pool.execute(
+            `INSERT INTO files
+              (id, bucket_id, folder_id, uploaded_by, original_name, stored_name, mime_type, size_bytes)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+            [
+              randomUUID(),
+              bucket.id,
+              folder.id,
+              metadata.userId,
+              originalName,
+              blob.pathname,
+              blobMetadata.contentType,
+              blobMetadata.size,
+            ],
+          );
+        } catch (error) {
+          try {
+            await del(blob.pathname, { token: process.env.BLOB_READ_WRITE_TOKEN });
+          } catch (cleanupError) {
+            console.error("Gagal membersihkan unggahan Blob yang tidak tersimpan:", cleanupError);
+          }
+          throw error;
+        }
+      },
+    });
+    return res.json(result);
+  } catch (error) {
+    return next(error);
+  }
 });
 
 router.get("/buckets", async (req, res, next) => {

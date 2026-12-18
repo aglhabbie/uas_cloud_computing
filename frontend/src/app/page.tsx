@@ -7,7 +7,7 @@ import {
   Cloud, File, FileImage, FileSpreadsheet, FileText, Folder, FolderPlus, HardDrive, LayoutDashboard,
   LogOut, Menu, Moon, Pencil, Plus, RefreshCw, Save, Search, ShieldCheck, Sun, Trash2, Upload, X,
 } from "lucide-react";
-import { apiRequest, Bucket, Breadcrumb, clearSession, downloadFile, Folder as StorageFolder, getSavedUser, getToken, StoredFile, User } from "@/lib/api";
+import { apiRequest, Bucket, Breadcrumb, clearSession, downloadFile, Folder as StorageFolder, getSavedUser, getToken, StoredFile, uploadFileToFolder, User } from "@/lib/api";
 import { applyTheme, getStoredTheme, type Theme } from "@/lib/theme";
 
 type BucketResponse = { buckets: Bucket[] };
@@ -212,10 +212,7 @@ export default function Home() {
     setNotice("");
     try {
       for (const file of Array.from(files)) {
-        const formData = new FormData();
-        formData.append("file", file);
-        if (currentFolderId) formData.append("folderId", currentFolderId);
-        await apiRequest(`/buckets/${activeBucketId}/files`, { method: "POST", body: formData });
+        await uploadFileToFolder(activeBucketId, currentFolderId, file);
       }
       await Promise.all([loadContents(activeBucketId, currentFolderId), loadBuckets(activeBucketId)]);
       showNotice(`${files.length} file berhasil diunggah.`, "success");
