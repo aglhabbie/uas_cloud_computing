@@ -1,5 +1,3 @@
-import { upload } from "@vercel/blob/client";
-
 export type User = {
   id: string;
   name: string;
@@ -44,13 +42,6 @@ const API_URL = (process.env.NEXT_PUBLIC_API_URL || "http://localhost:4000/api")
 const CONNECTION_ERROR_MESSAGE = "Server tidak dapat dihubungi. Pastikan backend sedang berjalan, lalu coba lagi.";
 export const MAX_FILE_SIZE_MB = Number(process.env.NEXT_PUBLIC_MAX_FILE_SIZE_MB || 20);
 const MAX_FILE_SIZE_BYTES = MAX_FILE_SIZE_MB * 1024 * 1024;
-const MIME_TYPES: Record<string, string> = {
-  ".pdf": "application/pdf",
-  ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-  ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-  ".jpg": "image/jpeg",
-  ".jpeg": "image/jpeg",
-};
 
 async function fetchApi(input: string, init?: RequestInit) {
   try {
@@ -117,26 +108,6 @@ export async function apiRequest<T>(path: string, options: RequestInit = {}): Pr
 export async function uploadFileToFolder(bucketId: string, folderId: string, file: File) {
   if (file.size > MAX_FILE_SIZE_BYTES) {
     throw new Error(`Ukuran file maksimal ${MAX_FILE_SIZE_MB} MB.`);
-  }
-
-  if (process.env.NEXT_PUBLIC_UPLOAD_MODE === "vercel-blob") {
-    const token = getToken();
-    if (!token) throw new Error("Silakan masuk untuk mengunggah file.");
-
-    const extension = file.name.slice(file.name.lastIndexOf(".")).toLowerCase();
-    const mimeType = file.type || MIME_TYPES[extension];
-    if (!mimeType) throw new Error("Format file tidak didukung.");
-
-    const uploadId = crypto.randomUUID();
-    await upload(`files/${uploadId}${extension}`, file, {
-      access: "private",
-      contentType: mimeType,
-      handleUploadUrl: `${API_URL}/buckets/${encodeURIComponent(bucketId)}/files/upload`,
-      headers: { Authorization: `Bearer ${token}` },
-      clientPayload: JSON.stringify({ uploadId, folderId, originalName: file.name, mimeType }),
-      multipart: file.size > 4.5 * 1024 * 1024,
-    });
-    return;
   }
 
   const formData = new FormData();

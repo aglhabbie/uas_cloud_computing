@@ -2,19 +2,16 @@ const { Router } = require("express");
 const { randomUUID } = require("node:crypto");
 const path = require("node:path");
 const multer = require("multer");
-const { del, head } = require("@vercel/blob");
-const { handleUpload } = require("@vercel/blob/client");
 const { z } = require("zod");
 const { pool } = require("../db");
 const { ALLOWED_TYPES } = require("../constants");
-const { openStoredFile, removeStoredFile, saveUploadedFile } = require("../file-storage");
 
 const router = Router();
 const configuredMaxFileSize = Number(process.env.MAX_FILE_SIZE_MB || 20) * 1024 * 1024;
-const vercelTiDBLimit = process.env.VERCEL && process.env.STORAGE_PROVIDER === "tidb"
+const vercelRequestLimit = process.env.VERCEL
   ? 4 * 1024 * 1024
   : Infinity;
-const maxFileSize = Math.min(configuredMaxFileSize, vercelTiDBLimit);
+const maxFileSize = Math.min(configuredMaxFileSize, vercelRequestLimit);
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: maxFileSize, files: 1 },
@@ -51,151 +48,6 @@ const folderSchema = z.object({
 });
 const fileNameSchema = z.object({
   originalName: z.string().trim().min(1).max(255),
-});
-const directUploadSchema = z.object({
-  uploadId: z.string().uuid(),
-  folderId: z.string().uuid(),
-  originalName: z.string().trim().min(1).max(255),
-  mimeType: z.string().trim().min(1).max(150),
-});
-const directUploadTokenSchema = directUploadSchema.extend({
-  userId: z.string().uuid(),
-  bucketId: z.string().uuid(),
-});
-
-function parseUploadPayload(value, schema) {
-  let payload;
-  try {
-    payload = JSON.parse(value || "");
-  } catch {
-    const error = new Error("Informasi unggahan tidak valid.");
-    error.status = 400;
-    throw error;
-  }
-  const parsed = schema.safeParse(payload);
-  if (!parsed.success) {
-    const error = new Error("Informasi unggahan tidak valid.");
-    error.status = 400;
-    throw error;
-  }
-  return parsed.data;
-}
-
-function validateDirectUpload(pathname, metadata) {
-  const originalName = metadata.originalName.trim().replace(/[\\/]/g, "-");
-  const extension = path.extname(originalName).toLowerCase();
-  const acceptedMimes = ALLOWED_TYPES[extension];
-  if (!originalName || !acceptedMimes || !acceptedMimes.includes(metadata.mimeType)) {
-    const error = new Error("Format file harus PDF, DOCX, XLSX, atau JPG.");
-    error.status = 400;
-    throw error;
-  }
-  if (pathname !== `files/${metadata.uploadId}${extension}`) {
-    const error = new Error("Tujuan unggahan tidak valid.");
-    error.status = 400;
-    throw error;
-  }
-  return { originalName, extension };
-}
-
-router.post("/buckets/:bucketId/files/upload", async (req, res, next) => {
-  if (process.env.STORAGE_PROVIDER !== "vercel-blob" || !process.env.BLOB_READ_WRITE_TOKEN) {
-    return res.status(503).json({ message: "Unggah langsung Vercel Blob belum dikonfigurasi." });
-  }
-
-  try {
-    const result = await handleUpload({
-      body: req.body,
-      request: req,
-      token: process.env.BLOB_READ_WRITE_TOKEN,
-      onBeforeGenerateToken: async (pathname, clientPayload) => {
-        const metadata = parseUploadPayload(clientPayload, directUploadSchema);
-        const { originalName } = validateDirectUpload(pathname, metadata);
-        const bucketId = req.params.bucketId;
-        const [[bucket]] = await pool.execute(
-          "SELECT id FROM buckets WHERE id = ? AND user_id = ?",
-          [bucketId, req.user.id],
-        );
-        if (!bucket) {
-          const error = new Error("Bucket tidak ditemukan.");
-          error.status = 404;
-          throw error;
-        }
-        const [[folder]] = await pool.execute(
-          "SELECT id FROM folders WHERE id = ? AND bucket_id = ?",
-          [metadata.folderId, bucket.id],
-        );
-        if (!folder) {
-          const error = new Error("Folder tujuan tidak valid.");
-          error.status = 400;
-          throw error;
-        }
-
-        return {
-          allowedContentTypes: [metadata.mimeType],
-          maximumSizeInBytes: maxFileSize,
-          addRandomSuffix: false,
-          tokenPayload: JSON.stringify({
-            ...metadata,
-            originalName,
-            userId: req.user.id,
-            bucketId: bucket.id,
-          }),
-        };
-      },
-      onUploadCompleted: async ({ blob, tokenPayload }) => {
-        const metadata = parseUploadPayload(tokenPayload, directUploadTokenSchema);
-        const { originalName } = validateDirectUpload(blob.pathname, metadata);
-        try {
-          const [[existing]] = await pool.execute(
-            "SELECT id FROM files WHERE stored_name = ?",
-            [blob.pathname],
-          );
-          if (existing) return;
-
-          const [[bucket]] = await pool.execute(
-            "SELECT id FROM buckets WHERE id = ? AND user_id = ?",
-            [metadata.bucketId, metadata.userId],
-          );
-          const [[folder]] = await pool.execute(
-            "SELECT id FROM folders WHERE id = ? AND bucket_id = ?",
-            [metadata.folderId, metadata.bucketId],
-          );
-          if (!bucket || !folder) throw new Error("Bucket atau folder tujuan sudah tidak tersedia.");
-
-          const blobMetadata = await head(blob.pathname, { token: process.env.BLOB_READ_WRITE_TOKEN });
-          if (blobMetadata.size > maxFileSize || blobMetadata.contentType !== metadata.mimeType) {
-            throw new Error("File tidak memenuhi batas ukuran atau tipe yang diizinkan.");
-          }
-          await pool.execute(
-            `INSERT INTO files
-              (id, bucket_id, folder_id, uploaded_by, original_name, stored_name, mime_type, size_bytes)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-            [
-              randomUUID(),
-              bucket.id,
-              folder.id,
-              metadata.userId,
-              originalName,
-              blob.pathname,
-              blobMetadata.contentType,
-              blobMetadata.size,
-            ],
-          );
-        } catch (error) {
-          try {
-            await del(blob.pathname, { token: process.env.BLOB_READ_WRITE_TOKEN });
-          } catch (cleanupError) {
-            console.error("Gagal membersihkan unggahan Blob yang tidak tersimpan:", cleanupError);
-          }
-          throw error;
-        }
-      },
-    });
-    return res.json(result);
-  } catch (error) {
-    return next(error);
-  }
 });
 
 router.get("/buckets", async (req, res, next) => {
@@ -252,18 +104,11 @@ router.patch("/buckets/:bucketId", async (req, res, next) => {
 
 router.delete("/buckets/:bucketId", async (req, res, next) => {
   try {
-    const [files] = await pool.execute(
-      `SELECT f.stored_name FROM files f
-       INNER JOIN buckets b ON b.id = f.bucket_id
-       WHERE b.id = ? AND b.user_id = ?`,
-      [req.params.bucketId, req.user.id],
-    );
     const [result] = await pool.execute(
       "DELETE FROM buckets WHERE id = ? AND user_id = ?",
       [req.params.bucketId, req.user.id],
     );
     if (!result.affectedRows) return res.status(404).json({ message: "Bucket tidak ditemukan." });
-    await Promise.all(files.map((file) => removeStoredFile(file.stored_name)));
     return res.json({ message: "Bucket berhasil dihapus." });
   } catch (error) {
     return next(error);
@@ -434,7 +279,7 @@ router.delete("/buckets/:bucketId/folders/:folderId", async (req, res, next) => 
 
     const placeholders = folderIds.map(() => "?").join(", ");
     const [files] = await connection.execute(
-      `SELECT id, stored_name FROM files WHERE folder_id IN (${placeholders})`,
+      `SELECT id FROM files WHERE folder_id IN (${placeholders})`,
       folderIds,
     );
     await connection.beginTransaction();
@@ -449,7 +294,6 @@ router.delete("/buckets/:bucketId/folders/:folderId", async (req, res, next) => 
       [root.id, req.params.bucketId],
     );
     await connection.commit();
-    await Promise.all(files.map((file) => removeStoredFile(file.stored_name)));
     return res.json({ message: "Folder dan seluruh isi di dalamnya berhasil dihapus." });
   } catch (error) {
     await connection.rollback();
@@ -461,7 +305,6 @@ router.delete("/buckets/:bucketId/folders/:folderId", async (req, res, next) => 
 
 router.post("/buckets/:bucketId/files", receiveSingleFile, async (req, res, next) => {
   if (!req.file) return res.status(400).json({ message: "Pilih file yang akan diunggah." });
-  let storedName;
   try {
     const [[bucket]] = await pool.execute(
       "SELECT id FROM buckets WHERE id = ? AND user_id = ?",
@@ -476,14 +319,13 @@ router.post("/buckets/:bucketId/files", receiveSingleFile, async (req, res, next
     );
     if (!folder) return res.status(400).json({ message: "Folder tujuan tidak valid." });
 
-    storedName = await saveUploadedFile(req.file);
     const file = {
       id: randomUUID(),
       bucketId: bucket.id,
       folderId,
       userId: req.user.id,
       originalName: path.basename(req.file.originalname),
-      storedName,
+      storedName: `${randomUUID()}${path.extname(req.file.originalname).toLowerCase()}`,
       mimeType: req.file.mimetype,
       size: req.file.size,
     };
@@ -500,7 +342,7 @@ router.post("/buckets/:bucketId/files", receiveSingleFile, async (req, res, next
         file.storedName,
         file.mimeType,
         file.size,
-        process.env.STORAGE_PROVIDER === "tidb" ? req.file.buffer : null,
+        req.file.buffer,
       ],
     );
     return res.status(201).json({
@@ -514,13 +356,6 @@ router.post("/buckets/:bucketId/files", receiveSingleFile, async (req, res, next
       },
     });
   } catch (error) {
-    if (storedName) {
-      try {
-        await removeStoredFile(storedName);
-      } catch (cleanupError) {
-        console.error("Gagal membersihkan file unggahan yang batal:", cleanupError);
-      }
-    }
     return next(error);
   }
 });
@@ -553,11 +388,10 @@ router.patch("/files/:fileId", async (req, res, next) => {
 router.put("/files/:fileId", receiveSingleFile, async (req, res, next) => {
   if (!req.file) return res.status(400).json({ message: "Pilih file pengganti." });
   let existing;
-  let newStoredName;
   const originalName = path.basename(req.file.originalname);
   try {
     const [rows] = await pool.execute(
-      `SELECT f.id, f.original_name, f.stored_name, f.mime_type FROM files f
+      `SELECT f.id, f.original_name, f.mime_type FROM files f
        INNER JOIN buckets b ON b.id = f.bucket_id
        WHERE f.id = ? AND b.user_id = ?`,
       [req.params.fileId, req.user.id],
@@ -568,30 +402,21 @@ router.put("/files/:fileId", receiveSingleFile, async (req, res, next) => {
       return res.status(400).json({ message: "Format file pengganti harus sama dengan file sebelumnya." });
     }
 
-    newStoredName = await saveUploadedFile(req.file);
     await pool.execute(
       `UPDATE files SET stored_name = ?, mime_type = ?, size_bytes = ?,
         file_data = ?, created_at = CURRENT_TIMESTAMP WHERE id = ?`,
       [
-        newStoredName,
+        `${randomUUID()}${path.extname(originalName).toLowerCase()}`,
         req.file.mimetype,
         req.file.size,
-        process.env.STORAGE_PROVIDER === "tidb" ? req.file.buffer : null,
+        req.file.buffer,
         existing.id,
       ],
     );
   } catch (error) {
-    if (newStoredName) {
-      try {
-        await removeStoredFile(newStoredName);
-      } catch (cleanupError) {
-        console.error("Gagal membersihkan file pengganti yang batal:", cleanupError);
-      }
-    }
     return next(error);
   }
 
-  await removeStoredFile(existing.stored_name);
   return res.json({
     file: {
       id: existing.id,
@@ -670,23 +495,19 @@ router.get("/files/search", async (req, res, next) => {
 router.get("/files/:fileId/download", async (req, res, next) => {
   try {
     const [[file]] = await pool.execute(
-      `SELECT f.stored_name, f.original_name FROM files f
+      `SELECT f.file_data, f.original_name, f.mime_type FROM files f
        INNER JOIN buckets b ON b.id = f.bucket_id
        WHERE f.id = ? AND b.user_id = ?`,
       [req.params.fileId, req.user.id],
     );
     if (!file) return res.status(404).json({ message: "File tidak ditemukan." });
-    const storedFile = await openStoredFile(file.stored_name);
-    if (!storedFile) return res.status(404).json({ message: "File tidak ditemukan di penyimpanan." });
+    if (file.file_data === null) return res.status(404).json({ message: "Isi file tidak ditemukan di TiDB." });
+    const fileData = Buffer.from(file.file_data);
     res.attachment(file.original_name);
-    res.type(storedFile.contentType || file.mime_type);
+    res.type(file.mime_type);
     res.setHeader("X-Content-Type-Options", "nosniff");
-    if (storedFile.size !== null) res.setHeader("Content-Length", storedFile.size);
-    storedFile.stream.on("error", (error) => {
-      if (!res.headersSent) return next(error);
-      return res.destroy(error);
-    });
-    return storedFile.stream.pipe(res);
+    res.setHeader("Content-Length", fileData.length);
+    return res.send(fileData);
   } catch (error) {
     return next(error);
   }
@@ -695,14 +516,13 @@ router.get("/files/:fileId/download", async (req, res, next) => {
 router.delete("/files/:fileId", async (req, res, next) => {
   try {
     const [[file]] = await pool.execute(
-      `SELECT f.id, f.stored_name FROM files f
+      `SELECT f.id FROM files f
        INNER JOIN buckets b ON b.id = f.bucket_id
        WHERE f.id = ? AND b.user_id = ?`,
       [req.params.fileId, req.user.id],
     );
     if (!file) return res.status(404).json({ message: "File tidak ditemukan." });
     await pool.execute("DELETE FROM files WHERE id = ?", [file.id]);
-    await removeStoredFile(file.stored_name);
     return res.json({ message: "File berhasil dihapus." });
   } catch (error) {
     return next(error);

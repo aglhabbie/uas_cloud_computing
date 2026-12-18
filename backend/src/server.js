@@ -2,7 +2,6 @@ require("dotenv").config();
 const express = require("express");
 const cors = require("cors");
 const { initializeDatabase, pool } = require("./db");
-const { initializeFileStorage } = require("./file-storage");
 const authRoutes = require("./routes/auth");
 const storageRoutes = require("./routes/storage");
 const { requireAuth } = require("./middleware/auth");
@@ -31,7 +30,6 @@ function initialize() {
       if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) {
         throw new Error("JWT_SECRET wajib diisi dengan minimal 32 karakter.");
       }
-      await initializeFileStorage();
       await initializeDatabase();
     })();
   }

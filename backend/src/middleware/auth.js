@@ -1,14 +1,6 @@
 const jwt = require("jsonwebtoken");
 
 function requireAuth(req, res, next) {
-  if (
-    req.method === "POST"
-    && req.originalUrl.split("?")[0].endsWith("/files/upload")
-    && req.body?.type === "blob.upload-completed"
-  ) {
-    return next();
-  }
-
   const authorization = req.headers.authorization || "";
   const token = authorization.startsWith("Bearer ") ? authorization.slice(7) : "";
 
